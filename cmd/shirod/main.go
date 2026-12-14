@@ -40,22 +40,25 @@ var (
 )
 
 func main() {
+	listeners := newHTTPGroup()
+	defer listeners.stop()
 	flag.Parse()
 	s := newServer(newIdentityClient())
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.route)
-	go func() {
+	{
 		h := http.NewServeMux()
 		h.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, 200, map[string]any{"status": "ok"})
 		})
 		log.Printf("[shiro] health on %s", *healthAddr)
-		log.Fatal(http.ListenAndServe(*healthAddr, h))
-	}()
+		listeners.listen(&http.Server{Addr: *healthAddr, Handler: h})
+	}
 
 	log.Printf("[shiro] serving Shiro backend on %s", *addr)
-	log.Fatal(http.ListenAndServe(*addr, mux))
+	listeners.listen(&http.Server{Addr: *addr, Handler: mux})
+	listeners.wait()
 }
 
 type server struct {

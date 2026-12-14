@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.2 — 2026-12-14
+
+- Handle termination during service restarts. Allow active requests up to six seconds to finish. Long-lived connections can close at the deadline.
+
 ## v0.1.1 — 2026-11-04
 
 - docs: README + protocol + deploy only; PRDs move to openpak/prds

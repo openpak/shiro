@@ -29,3 +29,9 @@ leaf comes from the OpenPak CA and the hostnames go through the signed ceiling.
 Northgard (`0100A9E00D97A000`, v1.2.0) is the only title: a custom stack (no NEX/NPLN/LDN, see
 [protocol.md](protocol.md)); the Shiro hostnames live in the romfs bytecode
 ([evidence-needed.md](evidence-needed.md)).
+
+## Process termination
+
+Send `SIGTERM` or `SIGINT` and allow at least ten seconds before forcing a stop.
+Allow active requests up to six seconds to finish. Long-lived connections can close at the deadline.
+Check the service logs before retrying interrupted writes.
