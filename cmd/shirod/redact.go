@@ -1,12 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"net/url"
 	"strings"
 )
 
-// logPath cuts a path to a sane length for the log. No secrets are expected
-// in Shiro paths, but length is bounded anyway.
+// logPath cuts a path to a sane length for the log.
 func logPath(p string) string {
 	if len(p) > 256 {
 		return p[:256] + "…"
@@ -14,8 +14,7 @@ func logPath(p string) string {
 	return p
 }
 
-// redactQuery renders query values with anything token-shaped hidden. Names
-// are kept so the spec can record which field carries what.
+// redactQuery renders query values with anything token-shaped hidden.
 func redactQuery(vals url.Values) string {
 	var b strings.Builder
 	first := true
@@ -37,25 +36,58 @@ func redactQuery(vals url.Values) string {
 	return b.String()
 }
 
-// redactBody hides bodies that are opaque blobs or carry tokens, and cuts the
-// rest. JSON bodies are logged in full only when short; the shapes go into
-// docs/protocol.md, never raw tokens.
+// redactBody hides bodies that carry tokens or credentials and bounds length.
 func redactBody(body []byte) string {
 	s := string(body)
 	if len(s) > 512 {
 		s = s[:512] + "…"
 	}
-	for _, kw := range []string{"token", "ticket", "auth", "password", "secret"} {
-		if strings.Contains(strings.ToLower(s), kw) {
+	lower := strings.ToLower(s)
+	for _, kw := range []string{"token", "ticket", "auth", "password", "secret", "sign", "sid", "x-pass"} {
+		if strings.Contains(lower, kw) {
 			return "<withheld: carries credentials>"
 		}
 	}
 	return s
 }
 
+// redactCommandArgs returns a safe log summary of an mpman command's args:
+// top-level JSON keys only, never values, so tokens, SIDs, display names,
+// invite codes, and chat messages are never written to logs.
+func redactCommandArgs(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return "{}"
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return "<non-object>"
+	}
+	keys := make([]string, 0, len(obj))
+	for k := range obj {
+		keys = append(keys, k)
+	}
+	if len(keys) == 0 {
+		return "{}"
+	}
+	// Stable, bounded key list.
+	sortStrings(keys)
+	if len(keys) > 12 {
+		keys = append(keys[:12], "…")
+	}
+	return "keys=[" + strings.Join(keys, ",") + "]"
+}
+
+func sortStrings(ss []string) {
+	for i := 1; i < len(ss); i++ {
+		for j := i; j > 0 && ss[j] < ss[j-1]; j-- {
+			ss[j], ss[j-1] = ss[j-1], ss[j]
+		}
+	}
+}
+
 func looksSecret(k, v string) bool {
 	kl := strings.ToLower(k)
-	for _, kw := range []string{"token", "ticket", "auth", "secret", "password", "code"} {
+	for _, kw := range []string{"token", "ticket", "auth", "secret", "password", "pass", "code", "sign", "sid"} {
 		if strings.Contains(kl, kw) {
 			return true
 		}

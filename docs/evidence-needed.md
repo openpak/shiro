@@ -1,17 +1,38 @@
 # Evidence needed
 
-1. **Shiro hostnames + API shapes.** Extract the romfs from the owned update
-   NSP (`Northgard [0100A9E00D97A800][v524288][Up v1.2.0].nsp`), find the
-   HashLink bytecode (`northgard.nss` or equivalent blob), and read out the
-   hostname strings and path/payload shapes. Native `main.bin` is proven
-   host-free, so the bytecode is the only source.
-2. **Update module census.** Decompress the update's exefs main and confirm
-   the `nn::` module list matches base (socket/ssl/account/friends, no
-   nex/npln/ldn). Extraction was blocked by host IO pressure on 2026-10-13
-   (nstool stuck in disk-wait); retry with `catalogue/exefs.sh`.
-3. **First Harbor boot.** Boot Northgard on Harbor with DNS pointed at
-   OpenPak, open the multiplayer menu, and record the DNS names + the
-   redacted request log from `shirod`. The request log is the spec for the
-   first real handlers (lobby list, token check, ranked).
-4. **Ranked/GP endpoint.** The eShop page advertises ranks; find which call
-   carries the GP update and whether it shares the lobby host.
+## Resolved (2026-12-23)
+
+1. ~~**Shiro hostnames + API shapes.**~~ **CLOSED:** RomFS `/server.json`
+   extracted (`{"host": "master.shirogames.com", "port": 60442, "ssl": true}` —
+   identical in base and v1.2.0). Northgard Switch compiles Haxe via HashLink/C
+   directly into `main.nso` with UTF-16LE strings; Zword analysis of
+   `shiro.elf` recovered `mpman.net.WSConnection` framing (unmasked client
+   WebSocket frames, `X-Ident`/`X-Pass` upgrade headers), the JSON RPC envelope
+   (`uid`/`cmd`/`args`), Switch `user/login` `{token, sign}`, `'X'` session
+   scrambling, and all 23 `mpman` routes (`docs/protocol.md`).
+2. ~~**Update module census.**~~ **CLOSED:** v1.2.0 ExeFS `main.nso` is
+   byte-identical to base (`md5 79624ac42b8df953986ece576214e42f`), and all
+   `nn::ssl`, `nn::socket`, `nn::account`, and `nn::friends` native bindings
+   were verified in `shiro.elf`.
+
+## Remaining live-capture items
+
+1. **First Harbor boot against `shirod` on port 60442.** Route
+   `master.shirogames.com:60442` (Traefik TLS termination -> `shirod:22670`),
+   boot Northgard on Harbor, open the Multiplayer menu, and verify:
+   - `X-Pass` handshake behavior (`SHIRO_HANDSHAKE_SECRET` left unset or
+     operator-configured if strict checking is desired).
+   - `user/login` with a real OpenPak `nx-baas` NSA `id_token` and subsequent
+     `user/session` reconnect reuse of the minted `X…` SID.
+   - `lobby/create`, `lobby/list`, `lobby/join`, `lobby/setData`, and
+     `lobby/chat` between two clients.
+2. **Exact `ranking/getUser`, `ranking/getRank`, and `ranking/getUserPos2`
+   response fields.** The request shapes and `ranking/updateUser` (`Null<Bool>`)
+   / `ranking/createGame` (`Null<Int>`) return types are observed; confirm on a
+   live boot whether the ranking UI expects any additional keys beyond
+   `uid`/`name`/`score`/`subrank`/`props`/`rankProps` and `pos`/`total`.
+3. **In-match gameplay server (`instance/get` & `WSService` `WSLOGIN`).**
+   Verify whether Switch multiplayer matches expect a dedicated Northgard server
+   from `instance/get` or fall back to P2P (`WSService.startP2PServer` +
+   `user/publicIP`), and capture the exact `instance/get` response object fields
+   expected by `0x6a4a58`.

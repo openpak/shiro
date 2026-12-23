@@ -7,11 +7,11 @@ and `platforms/switch/games/spelunky2` (22660–22669).
 
 | Port | Use |
 | --- | --- |
-| 22670 | HTTP for the Shiro backend names (behind Traefik, which terminates the guest's TLS) |
+| 22670 | HTTP/WebSocket for `master.shirogames.com:60442` (behind Traefik, which terminates the guest's TLS on port 60442) |
 | 22671 | `/health` |
-| 22672–22679 | reserved for this backend (lobby/ranked/relay, once the capture shows what it needs) |
+| 22672–22679 | reserved for this backend (game server / relay transport, if needed after live match capture) |
 
-One port serves every API path until the bytecode says otherwise: paths are
-distinguished by path, not by port, and Traefik routes each Shiro name to this
-service. Relay/transport ports will claim reserved ports here once measured —
-see `protocol.md` §4.
+Northgard Switch connects to `master.shirogames.com:60442` over TLS (`ssl: true`
+in RomFS `/server.json`) and upgrades to a WebSocket carrying all `mpman` JSON
+RPC commands over a single connection; Traefik terminates TLS on external port
+60442 and forwards plain HTTP/WebSocket to `shirod:22670`.
